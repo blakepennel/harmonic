@@ -86,20 +86,36 @@ fn app_root() -> Option<PathBuf> {
 }
 
 fn main() {
-    let autostart = std::env::args().any(|a| a == "--autostart");
+    let args: Vec<String> = std::env::args().collect();
+    let autostart = args.iter().any(|a| a == "--autostart");
+    // `--signal-source <Signal-Desktop checkout>`: develop against Signal's staging servers.
+    if let Some(repo) = args.iter().position(|a| a == "--signal-source").and_then(|i| args.get(i + 1)) {
+        let full = std::fs::canonicalize(repo).unwrap_or_else(|_| repo.into());
+        // canonicalize gives \\?\C:\... on Windows, which Electron doesn't accept as an app path.
+        let full = full.to_string_lossy().strip_prefix(r"\\?\").map(PathBuf::from).unwrap_or(full);
+        platform::set_target(platform::Target::Source(full));
+    }
     let data_dir = platform::data_dir();
     let _ = std::fs::create_dir_all(&data_dir);
     logging::init(&data_dir.join("harmonic.log"));
-    log::info!("Harmonic {} starting ({PLATFORM})", env!("CARGO_PKG_VERSION"));
+    log::info!("Harmonic {} starting ({PLATFORM}, {:?})", env!("CARGO_PKG_VERSION"), platform::target());
 
-    let instance = single_instance::SingleInstance::new("HarmonicForSignal").ok();
+    let instance_name = match platform::target() {
+        platform::Target::Installed => "HarmonicForSignal",
+        platform::Target::Source(_) => "HarmonicForSignalStaging",
+    };
+    let instance = single_instance::SingleInstance::new(instance_name).ok();
     if instance.as_ref().is_some_and(|i| !i.is_single()) {
         // Already running: just bring Signal forward, like its own shortcut would.
         let _ = platform::launch_signal(&[]);
         return;
     }
     if platform::signal_executable().is_none() {
-        platform::alert(TITLE, "Signal Desktop isn't installed in the usual place.");
+        let msg = match platform::target() {
+            platform::Target::Installed => "Signal Desktop isn't installed in the usual place.",
+            platform::Target::Source(_) => "That Signal-Desktop checkout has no Electron yet. Run `pnpm install` in it first.",
+        };
+        platform::alert(TITLE, msg);
         return;
     }
 

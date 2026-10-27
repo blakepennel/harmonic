@@ -118,6 +118,20 @@ host\target\debug\harmonic.exe        # logs to the console and %APPDATA%\Harmon
 
 The runtime is compiled into the host, so rebuild the host after changing it.
 
+### Against Signal's staging servers
+
+Develop against a Signal-Desktop source checkout instead of your real Signal. Source builds talk
+to Signal's staging servers, a separate set of accounts, and keep their data in
+`Signal-development`. Harmonic then keeps its own data in `Harmonic-staging`.
+
+```powershell
+git clone https://github.com/signalapp/Signal-Desktop.git
+cd Signal-Desktop; pnpm install --frozen-lockfile; pnpm run generate; cd ..
+host\target\debug\harmonic.exe --signal-source Signal-Desktop
+```
+
+Link it to a staging phone app, such as Signal-Android's `playStagingDebug` build in an emulator.
+
 ## Roadmap
 
 - **Mobile.** Signal's phone apps can't be extended from outside, so mobile support means a
