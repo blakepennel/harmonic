@@ -1,7 +1,8 @@
 """Voice message transcription backend for Harmonic.
 
-Whisper on ONNX Runtime (sherpa-onnx, int8 on CPU), the same engine Harmonic uses on every
-platform. Audio never leaves the device.
+Local: Whisper on ONNX Runtime (sherpa-onnx, int8 on CPU), the same engine Harmonic uses on
+every platform. Online, if the user chooses it: any OpenAI-compatible /audio/transcriptions
+API, reached only through the host's network gate.
 """
 import base64
 import io
@@ -9,6 +10,7 @@ import json
 import os
 import threading
 import time
+import uuid
 
 from harmonic_backend import Backend, HostError
 
@@ -196,9 +198,76 @@ def to_chinese_script(text, script):
 
 local = Local()
 
+def multipart(fields: dict, file_name: str, file_bytes: bytes, content_type: str):
+    boundary = uuid.uuid4().hex
+    out = io.BytesIO()
+    for k, v in fields.items():
+        out.write(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
+    out.write(
+        f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{file_name}"\r\n'
+        f"Content-Type: {content_type}\r\n\r\n".encode()
+    )
+    out.write(file_bytes)
+    out.write(f"\r\n--{boundary}--\r\n".encode())
+    return out.getvalue(), f"multipart/form-data; boundary={boundary}"
+
+
+def transcribe_online(audio: bytes, content_type: str, progress):
+    base = (setting("api_url") or "").rstrip("/")
+    if not base:
+        raise ValueError("Set the service address in Settings → Plugins first.")
+    key = app.secret("api_key")
+    task = "translate" if setting("translate") else "transcribe"
+    fields = {"model": setting("api_model") or "whisper-1", "response_format": "verbose_json"}
+    lang = setting("language", "auto")
+    if lang != "auto" and task == "transcribe":
+        fields["language"] = lang
+    ext = {"audio/aac": "aac", "audio/mpeg": "mp3", "audio/ogg": "ogg", "audio/mp4": "m4a", "audio/wav": "wav"}
+    body, ctype = multipart(fields, "voice." + ext.get(content_type, "aac"), audio, content_type)
+    headers = {"Content-Type": ctype}
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
+    progress("Sending to online service…")
+    path = "/audio/translations" if task == "translate" else "/audio/transcriptions"
+    # The host refuses this unless the user has allowed this endpoint to reach this host.
+    r = app.call(
+        "net.request",
+        {"endpoint": "transcription-api", "url": base + path, "method": "POST", "headers": headers,
+         "body_b64": base64.b64encode(body).decode(), "timeout": 180},
+        timeout=200,
+    )
+    text = base64.b64decode(r["body_b64"]).decode("utf-8", "replace")
+    if r["status"] >= 400:
+        try:
+            msg = json.loads(text)["error"]["message"]
+        except Exception:
+            msg = text[:200]
+        raise ValueError(f"The service said: {msg} ({r['status']})")
+    data = json.loads(text)
+    lang_name = data.get("language")
+    return {
+        "text": (data.get("text") or "").strip(),
+        "language": LANG_CODES.get(lang_name, lang_name),
+        "duration": data.get("duration"),
+        "model": fields["model"],
+        "task": task,
+        "online": base.split("//", 1)[-1].split("/", 1)[0],
+    }
+
+
+# verbose_json reports languages by name ("english"); the UI wants codes.
+LANG_CODES = {
+    "english": "en", "spanish": "es", "french": "fr", "german": "de", "italian": "it", "portuguese": "pt",
+    "dutch": "nl", "russian": "ru", "ukrainian": "uk", "polish": "pl", "turkish": "tr", "arabic": "ar",
+    "hindi": "hi", "chinese": "zh", "japanese": "ja", "korean": "ko", "vietnamese": "vi",
+}
+
+
 def settings_fingerprint():
     """A cached transcript only counts if it came from the same settings."""
-    return {"engine": "onnx", "model": setting("model", "small"), "task": "translate" if setting("translate") else "transcribe"}
+    if setting("provider") == "api":
+        return {"provider": "api", "model": setting("api_model"), "task": "translate" if setting("translate") else "transcribe"}
+    return {"provider": "local", "engine": "onnx", "model": setting("model", "small"), "task": "translate" if setting("translate") else "transcribe"}
 
 
 @app.method("transcribe")
@@ -214,9 +283,12 @@ def transcribe(p):
     partial = lambda t: app.emit("progress", {"key": key, "partial": t})
     audio = base64.b64decode(p["audio_b64"])
     t = time.time()
-    result = local.transcribe(audio, progress, partial)
+    if fp["provider"] == "api":
+        result = transcribe_online(audio, p.get("content_type") or "audio/aac", progress)
+    else:
+        result = local.transcribe(audio, progress, partial)
     result["elapsed"] = round(time.time() - t, 2)
-    app.log("info", f"transcribed {result.get('duration')}s of audio in {result['elapsed']}s ({fp['model']})")
+    app.log("info", f"transcribed {result.get('duration')}s of audio in {result['elapsed']}s ({fp['provider']} {fp['model']})")
     if key and setting("cache_transcripts", True):
         app.store_set("t:" + key, {"fp": fp, "result": result})
     return result

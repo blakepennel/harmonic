@@ -43,6 +43,23 @@ pub struct Permissions {
     /// HTTPS URL prefixes the plugin may fetch pinned files from.
     #[serde(default)]
     pub downloads: Vec<String>,
+    #[serde(default)]
+    pub network: Option<Network>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Network {
+    #[serde(default)]
+    pub endpoints: Vec<Endpoint>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Endpoint {
+    pub id: String,
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub url_setting: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -96,6 +113,10 @@ impl Plugin {
             .filter(|s| s.kind != "secret" && s.kind != "action")
             .map(|s| (s.key.clone(), saved.get(&s.key).cloned().unwrap_or_else(|| s.default.clone())))
             .collect()
+    }
+
+    pub fn endpoint(&self, id: &str) -> Option<&Endpoint> {
+        self.manifest.permissions.network.as_ref()?.endpoints.iter().find(|e| e.id == id)
     }
 }
 

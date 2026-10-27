@@ -6,6 +6,7 @@ edition = "2024"
 [dependencies]
 aes-gcm = "0.11.1"
 anyhow = "1.0.104"
+base64 = "0.23.1"
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 dirs = "7.0.0"
 futures-util = "0.3.34"
@@ -20,3 +21,4 @@ single-instance = "0.3.3"
 sysinfo = "0.39.6"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "process", "io-util", "sync", "time", "fs"] }
 tokio-tungstenite = "0.30.0"
+url = "2.5.8"

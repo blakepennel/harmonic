@@ -34,7 +34,7 @@ pub fn signal_data_dir() -> PathBuf {
     dirs::config_dir().expect("no config dir").join("Signal")
 }
 
-/// Harmonic's own data: settings, encrypted stores, logs.
+/// Harmonic's own data: settings, consents, encrypted stores, logs.
 pub fn data_dir() -> PathBuf {
     #[cfg(all(unix, not(target_os = "macos")))]
     return dirs::data_dir().expect("no data dir").join("harmonic");

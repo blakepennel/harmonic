@@ -96,8 +96,8 @@ You represent that:
    signed the Entity Agreement below.
 3. To your knowledge, no Contribution infringes anyone's intellectual property rights or
    violates any law.
-4. No Contribution contains malware, telemetry, or code that sends user data anywhere except
-   as SPEC.md allows.
+4. No Contribution contains malware, telemetry, or code that sends user data anywhere without
+   the consent mechanisms defined in SPEC.md.
 
 You will notify the Maintainer promptly if any representation stops being accurate.
 

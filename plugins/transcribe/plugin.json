@@ -20,13 +20,33 @@
     "downloads": [
       "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-",
       "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
-    ]
+    ],
+    "network": {
+      "endpoints": [
+        {
+          "id": "transcription-api",
+          "purpose": "transcribe voice messages online",
+          "data": ["the voice message audio", "your API key"],
+          "url_setting": "api_url"
+        }
+      ]
+    }
   },
   "settings": [
+    {
+      "key": "provider", "type": "select", "section": "Speech recognition", "default": "local",
+      "label": "Where to transcribe",
+      "description": "On this computer, audio never leaves your device.",
+      "options": [
+        ["local", "On this computer"],
+        ["api", "Online service", { "network": "transcription-api" }]
+      ]
+    },
     {
       "key": "model", "type": "select", "section": "Speech recognition", "default": "small",
       "label": "Speech model",
       "description": "Bigger models are more accurate but slower. Downloaded once on first use.",
+      "visible_if": { "provider": "local" },
       "options": [
         ["tiny", "Tiny — fastest, rough (105 MB)"],
         ["base", "Base — fast, decent (160 MB)"],
@@ -35,6 +55,26 @@
         ["medium", "Medium — accurate, slow (945 MB)"],
         ["turbo", "Large v3 Turbo — best, slowest (1 GB)"]
       ]
+    },
+    {
+      "key": "api_url", "type": "text", "section": "Speech recognition", "default": "",
+      "label": "Service address",
+      "description": "Any OpenAI-compatible speech-to-text API, such as your own server.",
+      "placeholder": "https://api.openai.com/v1",
+      "visible_if": { "provider": "api" }
+    },
+    {
+      "key": "api_model", "type": "text", "section": "Speech recognition", "default": "whisper-1",
+      "label": "Service model",
+      "placeholder": "whisper-1",
+      "visible_if": { "provider": "api" }
+    },
+    {
+      "key": "api_key", "type": "secret", "section": "Speech recognition",
+      "label": "API key",
+      "description": "Stored encrypted on this computer.",
+      "placeholder": "sk-…",
+      "visible_if": { "provider": "api" }
     },
     {
       "key": "language", "type": "select", "section": "Language", "default": "auto",
@@ -75,17 +115,20 @@
     {
       "key": "vad_filter", "type": "toggle", "section": "Performance", "default": true,
       "label": "Skip silence",
-      "description": "Faster, and avoids made-up text in silent parts or noise."
+      "description": "Faster, and avoids made-up text in silent parts or noise.",
+      "visible_if": { "provider": "local" }
     },
     {
       "key": "cpu_threads", "type": "number", "section": "Performance", "default": 0, "min": 0, "max": 64,
       "label": "CPU threads",
-      "description": "0 picks automatically."
+      "description": "0 picks automatically.",
+      "visible_if": { "provider": "local" }
     },
     {
       "key": "unload_after_minutes", "type": "number", "section": "Performance", "default": 10, "min": 0, "max": 1440,
       "label": "Free memory after idle",
-      "description": "Minutes before the model is unloaded. 0 keeps it loaded."
+      "description": "Minutes before the model is unloaded. 0 keeps it loaded.",
+      "visible_if": { "provider": "local" }
     },
     {
       "key": "cache_transcripts", "type": "toggle", "section": "Privacy", "default": true,

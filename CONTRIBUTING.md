@@ -12,7 +12,8 @@ Thanks for helping. Before you start:
 
 A plugin is accepted when it:
 
-- works offline, fetching anything it needs only through pinned `downloads` (SPEC §5),
+- works offline, or puts its network use behind the consent flow (SPEC §5), declaring every
+  endpoint with an honest `purpose` and `data`,
 - stores anything derived from messages only in the encrypted store,
 - contains no telemetry, analytics, ads, or crash reporting,
 - uses the runtime API instead of Signal internals, and fails quietly when Signal changes,

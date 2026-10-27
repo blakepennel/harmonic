@@ -43,15 +43,22 @@ Transcribe button to voice messages and turns speech into text on your own compu
   install, and uninstalling leaves Signal exactly as it was.
 - **Settings live in Signal.** Plugins appear under **Settings → Plugins**, drawn with Signal's
   own components, icon font, and themes.
-- **Local only.** Plugins run on your computer. The only downloads are the files a plugin
-  declares up front (such as speech models), fetched by Harmonic from those sources and checked
-  against pinned SHA-256 hashes.
+- **Local first.** Plugins run on your computer. The only downloads are the files a plugin
+  declares up front (such as speech models), fetched by Harmonic and checked against pinned
+  SHA-256 hashes.
+- **Online services only with consent.** A plugin can offer an online option, but its requests go
+  through Harmonic's network gate, and only after you allow that plugin to reach that exact
+  server. You can revoke it any time in Settings.
 - **Encrypted.** Plugin data is sealed with AES-256-GCM. The key is kept by the operating system
   (Windows Credential Manager, macOS Keychain, Linux Secret Service), the way Signal protects its
   own database key.
 - **Multi-platform.** The host builds for Windows, macOS, and Linux, and on-device models use a
   single portable format, so the same plugins and model files carry over to mobile
   ([why](docs/inference-engine.md)).
+
+> [!IMPORTANT]
+> This is the `online-services` branch: `main` plus opt-in online services (SPEC §5, Network).
+> It is kept separate from `main` while the design is reviewed.
 
 ## Install (Windows)
 
@@ -116,8 +123,6 @@ The runtime is compiled into the host, so rebuild the host after changing it.
 - **Mobile.** Signal's phone apps can't be extended from outside, so mobile support means a
   Harmonic build of Signal for Android (and later iOS), with the same plugins and the same
   models.
-- **Online services**, opt-in and per-service consented, live on the `online-services` branch
-  until their design is settled.
 - **Isolation.** Today all plugin UI scripts share one JavaScript world in Signal, and backends
   are ordinary processes, so registry review stands in for a sandbox. v0.2 plans per-plugin
   isolated worlds and OS sandboxes for backends.

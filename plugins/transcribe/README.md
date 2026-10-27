@@ -6,8 +6,9 @@ messages scroll into view.
 
 ## How it works
 
-Speech recognition runs on this computer. Audio is read through
-Signal's own attachment protocol, decoded in memory, and never written to disk or sent anywhere.
+Speech recognition runs on this computer. Audio is read through Signal's own attachment
+protocol, decoded in memory, and never written to disk or sent anywhere, unless you choose an
+online service (below).
 
 The model you pick is downloaded once from
 [huggingface.co/csukuangfj](https://huggingface.co/csukuangfj) on first use, and checked against
@@ -31,8 +32,16 @@ deleted. After that, it works offline.
 | Voice message audio | To transcribe it | Memory of the plugin's helper process, then discarded |
 | Transcripts, if "Remember transcripts" is on | So they appear instantly next time | Harmonic's encrypted store (AES-256-GCM, key in the OS keystore) |
 
-Turning off "Remember transcripts" deletes what was saved. Nothing is sent over the network
-except the one-time model download.
+Turning off "Remember transcripts" deletes what was saved. Unless you choose an online
+service, nothing is sent over the network except the one-time model download.
+
+## Online service (optional)
+
+"Where to transcribe → Online service" sends voice messages to an OpenAI-compatible
+speech-to-text API you choose, such as your own server. Nothing is sent until you allow that
+exact server in Harmonic's consent dialog, and you can revoke it in Settings → Plugins. The API
+key is kept in Harmonic's encrypted secrets store. Transcripts from a service are marked with
+its address.
 
 ## Tested on
 

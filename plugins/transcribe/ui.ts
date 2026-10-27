@@ -13,6 +13,7 @@ Harmonic.register('transcribe', h => {
     language?: string;
     model?: string;
     task?: string;
+    online?: string;
   }
 
   const LANGS: Record<string, string> = Object.fromEntries(
@@ -168,7 +169,7 @@ Harmonic.register('transcribe', h => {
     // No language for empty results (Whisper still guesses one), and "translated" only if it was.
     const lang = !empty ? langName(r.language) : null;
     const bits = [
-      r.model,
+      r.online ? `via ${r.online}` : r.model,
       r.task === 'translate' && lang && r.language !== 'en' ? `translated from ${lang}` : lang,
     ].filter(Boolean);
     if (bits.length) root.append(node('div', { class: 'transcribe-meta' }, bits.join(' · ')));

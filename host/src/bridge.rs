@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 
 use crate::cdp::Cdp;
 use crate::state::App;
-use crate::backend;
+use crate::{backend, net};
 
 const ISOLATED_WORLD: &str = "Electron Isolated Context";
 const BINDING: &str = "__harmonicHost";
@@ -112,12 +112,25 @@ async fn serve(app: Arc<App>, cdp: Arc<Cdp>, ctx: i64, payload: String) {
 
 fn plugin_info(app: &App, p: &crate::manifest::Plugin) -> Value {
     let id = &p.manifest.id;
+    let endpoints: serde_json::Map<String, Value> = p
+        .manifest
+        .permissions
+        .network
+        .iter()
+        .flat_map(|n| &n.endpoints)
+        .map(|e| {
+            let host = net::endpoint_url(app, id, &e.id).ok().and_then(|u| u.host_str().map(String::from));
+            (e.id.clone(), json!({ "host": host }))
+        })
+        .collect();
     json!({
         "id": id,
         "manifest": p.raw,
         "enabled": app.is_enabled(id),
         "settings": app.settings(id).unwrap_or_default(),
         "secrets_set": app.secrets_set(id),
+        "consents": app.consents_for(id),
+        "endpoints": endpoints,
     })
 }
 
@@ -179,6 +192,14 @@ async fn dispatch(app: &Arc<App>, req: &Value) -> Result<Value> {
             require_enabled()?;
             let b = backend::get(app, plugin).await?;
             b.call(s("method")?, req["params"].clone()).await
+        }
+        "consent.grant" => {
+            app.grant(plugin, s("endpoint")?, s("host")?)?;
+            Ok(plugin_info(app, app.plugin(plugin)?))
+        }
+        "consent.revoke" => {
+            app.revoke(plugin, s("endpoint")?, s("host")?)?;
+            Ok(plugin_info(app, app.plugin(plugin)?))
         }
         "host.set" => {
             if s("key")? != "relaunch_after_update" {

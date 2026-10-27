@@ -182,6 +182,7 @@ async fn handle_host_request(app: &Arc<App>, plugin: &str, method: &str, p: Valu
         "store.clear" => app.store_clear(plugin).map(|_| Value::Null),
         "secrets.get" => app.secret_get(plugin, key()?),
         "files.download" => crate::download::fetch(app, plugin, p).await,
+        "net.request" => crate::net::request(app, plugin, p).await,
         _ => Err(anyhow!("unknown host method {method:?}")),
     }
 }

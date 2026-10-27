@@ -26,11 +26,21 @@ impl Default for HostConfig {
     }
 }
 
+/// A user's yes to one plugin endpoint talking to one destination host (SPEC §5).
+#[derive(Clone, Serialize, Deserialize, PartialEq)]
+pub struct Consent {
+    pub plugin: String,
+    pub endpoint: String,
+    pub host: String,
+    pub granted_at: String,
+}
+
 pub struct App {
     pub data_dir: PathBuf,
     pub sdk_dir: Option<PathBuf>,
     pub plugins: Vec<Plugin>,
     pub config: Mutex<HostConfig>,
+    pub consents: Mutex<Vec<Consent>>,
     vault: OnceLock<Result<Vault, String>>,
     pub backends: tokio::sync::Mutex<HashMap<String, Arc<Backend>>>,
     pub cdp: Mutex<Option<Arc<Cdp>>>,
@@ -51,11 +61,13 @@ fn write_json<T: Serialize>(path: &PathBuf, value: &T) -> Result<()> {
 impl App {
     pub fn new(data_dir: PathBuf, sdk_dir: Option<PathBuf>, plugins: Vec<Plugin>) -> Self {
         let config = read_json(&data_dir.join("harmonic.json"));
+        let consents = read_json(&data_dir.join("consents.json"));
         Self {
             data_dir,
             sdk_dir,
             plugins,
             config: Mutex::new(config),
+            consents: Mutex::new(consents),
             vault: OnceLock::new(),
             backends: tokio::sync::Mutex::new(HashMap::new()),
             cdp: Mutex::new(None),
@@ -176,5 +188,44 @@ impl App {
     pub fn secrets_set(&self, id: &str) -> Vec<String> {
         let Ok(vault) = self.vault() else { return vec![] };
         self.sealed(id, "secrets.bin").load(vault).map(|m| m.keys().cloned().collect()).unwrap_or_default()
+    }
+
+    // ---- consent ----
+    pub fn has_consent(&self, plugin: &str, endpoint: &str, host: &str) -> bool {
+        self.consents
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|c| c.plugin == plugin && c.endpoint == endpoint && c.host.eq_ignore_ascii_case(host))
+    }
+
+    pub fn consents_for(&self, plugin: &str) -> Vec<Consent> {
+        self.consents.lock().unwrap().iter().filter(|c| c.plugin == plugin).cloned().collect()
+    }
+
+    pub fn grant(&self, plugin: &str, endpoint: &str, host: &str) -> Result<()> {
+        if self.plugin(plugin)?.endpoint(endpoint).is_none() {
+            return Err(anyhow!("{plugin} declares no endpoint {endpoint:?}"));
+        }
+        if !self.has_consent(plugin, endpoint, host) {
+            let mut consents = self.consents.lock().unwrap();
+            consents.push(Consent {
+                plugin: plugin.into(),
+                endpoint: endpoint.into(),
+                host: host.to_ascii_lowercase(),
+                granted_at: chrono::Local::now().to_rfc3339(),
+            });
+            write_json(&self.data_dir.join("consents.json"), &*consents)?;
+        }
+        log::info!("consent granted: {plugin}/{endpoint} -> {host}");
+        Ok(())
+    }
+
+    pub fn revoke(&self, plugin: &str, endpoint: &str, host: &str) -> Result<()> {
+        let mut consents = self.consents.lock().unwrap();
+        consents.retain(|c| !(c.plugin == plugin && c.endpoint == endpoint && c.host.eq_ignore_ascii_case(host)));
+        write_json(&self.data_dir.join("consents.json"), &*consents)?;
+        log::info!("consent revoked: {plugin}/{endpoint} -> {host}");
+        Ok(())
     }
 }

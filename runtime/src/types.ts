@@ -1,6 +1,13 @@
 export type SettingValue = string | number | boolean | null;
 
-export type Option = [string | number, string];
+export interface Consent {
+  plugin: string;
+  endpoint: string;
+  host: string;
+  granted_at: string;
+}
+
+export type Option = [string | number, string, { network?: string }?];
 
 export interface SettingField {
   key: string;
@@ -20,6 +27,14 @@ export interface SettingField {
   visible_if?: Record<string, SettingValue | SettingValue[]>;
 }
 
+export interface EndpointDecl {
+  id: string;
+  purpose: string;
+  data: string[];
+  url?: string;
+  url_setting?: string;
+}
+
 export interface Manifest {
   id: string;
   name: string;
@@ -34,6 +49,7 @@ export interface Manifest {
     attachments?: string[];
     storage?: boolean;
     downloads?: string[];
+    network?: { endpoints: EndpointDecl[] };
   };
   settings?: SettingField[];
 }
@@ -44,6 +60,8 @@ export interface PluginInfo {
   enabled: boolean;
   settings: Record<string, SettingValue>;
   secrets_set: string[];
+  consents: Consent[];
+  endpoints: Record<string, { host: string | null }>;
 }
 
 export interface HostInfo {

@@ -805,6 +805,7 @@ version = "0.1.0"
 dependencies = [
  "aes-gcm",
  "anyhow",
+ "base64",
  "chrono",
  "dirs",
  "futures-util",
@@ -819,6 +820,7 @@ dependencies = [
  "sysinfo",
  "tokio",
  "tokio-tungstenite",
+ "url",
 ]
 
 [[package]]

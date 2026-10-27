@@ -8,17 +8,18 @@ it talks to the host. The words MUST, SHOULD, and MAY are used as in RFC 2119.
 
 These come from Signal's own values. They decide anything the rest of the spec leaves open.
 
-1. **Local only.** A plugin works entirely on the device. Its only network use is fetching the
-   pinned files it declares under `downloads` (§5), through the host.
+1. **Local by default.** A plugin MUST work fully offline unless its core purpose is a network
+   service. A plugin MUST NOT contact the network unless the user has granted consent (§5).
 2. **Your data stays yours.** Anything a plugin derives from messages (transcripts, summaries,
    indexes) is as sensitive as the messages themselves. It MUST be stored only through the
    encrypted store (§6), never in plaintext files.
 3. **No telemetry, no tracking, no ads.** Plugins MUST NOT collect analytics, crash reports, or
-   usage data.
+   usage data. This applies whether or not the user has consented to network use.
 4. **Don't break Signal.** Plugins MUST NOT modify Signal's files or its database. If Signal's UI
    changes, a plugin MUST fail quietly instead of crashing Signal.
-5. **Honest about access.** Every permission a plugin has is shown in Settings → Plugins, in
-   plain words, drawn by Harmonic rather than the plugin, so it can't be watered down.
+5. **Honest about risk.** When a plugin offers an online option, the user sees exactly what
+   leaves the device, where it goes, and why. The host shows this, not the plugin, so it can't
+   be watered down.
 6. **Open source.** Plugins in the official registry MUST use an OSI-approved license that is
    compatible with AGPL-3.0.
 
@@ -31,7 +32,7 @@ These come from Signal's own values. They decide anything the rest of the spec l
  └──────────────▲───────────────────────────────┘
                 │ Chrome DevTools Protocol (127.0.0.1, random port)
  ┌──────────────┴───────────────────────────────┐
- │ Harmonic host: launcher, settings, encrypted store, pinned downloads
+ │ Harmonic host: launcher, settings, encrypted store, consent, network gate
  └──────────────▲───────────────────────────────┘
                 │ JSON-RPC 2.0 over stdio (one process per plugin, started on demand)
           plugin backends (any language)
@@ -104,6 +105,7 @@ control, and every permission is shown to the user in Settings → Plugins.
 | `attachments` | e.g. `["audio"]` | Decrypted bytes of attachments of those kinds, through `h.attachments.read`. |
 | `storage` | `true` | An encrypted key-value store and a secrets store (§6). |
 | `downloads` | URL prefixes | Pinned file downloads (models, data) through the host. See below. |
+| `network` | object | Outbound requests through the host's network gate, after consent. See below. |
 
 ### Downloads
 
@@ -113,21 +115,42 @@ only from a declared prefix, refuses anything whose hash doesn't match, and neve
 that folder. This is how a local-only plugin gets its models without network access of its own,
 and the sources are listed in Settings → Plugins.
 
+### Network
+
+```jsonc
+"network": {
+  "endpoints": [{
+    "id": "transcription-api",
+    "purpose": "transcribe voice messages",            // completes "…to <purpose>"
+    "data": ["the voice message audio"],                // what leaves the device
+    "url_setting": "api_url"                            // destination comes from this setting
+    // or "url": "https://fixed.example.com/v1/…"
+  }]
+}
+```
+
+Rules:
+
+- All network access goes through the host's `net.request` (§9). The host refuses a request
+  unless the user has consented to that endpoint id **and** that exact destination host. If the
+  destination host changes, the user is asked again.
+- The runtime shows the consent dialog. It names the plugin, the destination host, the data,
+  the purpose, and the risks. "Don't allow" is the default, and only a real user click on
+  "Allow" counts: synthetic events from scripts are ignored.
+- Users can review and revoke consent at any time in Settings → Plugins → *plugin*.
+- Results that came from an online service SHOULD be visibly marked in the UI.
+
 **Enforcement status (v0.1):** all plugin UI scripts share one JavaScript world inside Signal, so
 the runtime's per-plugin checks (permissions, plugin ids on host requests) stop honest mistakes,
 not a hostile UI script. Planned for v0.2: each plugin's UI in its own isolated world
 (`Page.createIsolatedWorld`) with its own host binding, so the host knows which plugin is
 asking.
 
-For backends, the host's pinned downloads are the only sanctioned path to the network.
-Backends still run as normal processes, so a malicious backend could open sockets directly. For
-v0.1, review in the registry stands in for a sandbox. Planned for v0.2: OS sandboxes with no
-direct network access (AppContainer on Windows, `sandbox-exec` on macOS, `bwrap --unshare-net`
-on Linux). Then the host becomes the only route out.
-
-Online services (a plugin sending data to a server the user picks, after explicit, revocable,
-per-server consent) are designed but not part of this version of the standard. They live on the
-`online-services` branch until their design is settled.
+For backends, the host gate is the only sanctioned path to the network. Backends still run as normal processes, so a
+malicious backend could open sockets directly. For v0.1, review in the registry stands in for a
+sandbox. Planned for v0.2: OS sandboxes with no direct network access (AppContainer on Windows,
+`sandbox-exec` on macOS, `bwrap --unshare-net` on Linux). Then the host gate becomes the only
+route out.
 
 ## 6. Storage
 
@@ -161,8 +184,9 @@ Harmonic.register('transcribe', (h) => {
 | `h.settings.set(key, value)` | Change a plain setting. |
 | `h.messages.decorate({ kind, match?, mount })` | Attach UI to messages. Requires `messages: ["read"]`. `kind`: `"audio"`. `mount(ctx)` returns an element to insert. `ctx = { messageId, incoming, timestamp, attachment: { key, contentType, isVoiceNote, duration, size } }`. The runtime re-mounts after Signal re-renders. Returns `{ refresh(), dispose() }`; `refresh` re-runs `match` and `mount` everywhere (after a setting changes, say). |
 | `h.attachments.read(ctx)` | Decrypted attachment bytes, base64. Requires the `attachments` permission for that kind. |
-| `h.backend.call(method, params)` | Call the plugin's backend. Returns a Promise. |
+| `h.backend.call(method, params)` | Call the plugin's backend. Returns a Promise. If the backend's network request needs consent, the runtime asks and retries once. |
 | `h.backend.on(event, fn)` | Receive events the backend sends. |
+| `h.network.ensureConsent(endpoint)` | Ask for consent to the endpoint's current destination if needed. Resolves `true` if allowed. |
 | `h.store.get(key)` / `set(key, value)` / `clear()` | Encrypted store. Requires `storage`. |
 | `h.ui.css(text)` | Add a stylesheet that is removed on dispose. Prefix your classes with your plugin id. |
 | `h.ui.openSettings()` | Open this plugin's page in Signal Settings. |
@@ -180,22 +204,22 @@ Settings, using Signal's own components.
 ```jsonc
 { "key": "model", "type": "select", "label": "Speech model", "description": "…",
   "default": "small", "section": "Model",
-  "options": [ ["small", "Small — balanced"], ["medium", "Medium — accurate, slow"] ],
+  "options": [ ["small", "Small — balanced"], ["api", "Online service", { "network": "transcription-api" }] ],
   "visible_if": { "provider": "local" } }
 ```
 
 | `type` | Extra fields |
 |---|---|
 | `toggle` | — |
-| `select` | `options: [value, label]` |
+| `select` | `options: [value, label, {network?}]` |
 | `segmented` | `options` (2–4 short choices). Drawn as Signal’s dropdown, like `select`. |
 | `number` | `min`, `max` |
 | `text` | `placeholder` |
 | `secret` | `placeholder`. Stored encrypted, never sent back to the UI. |
 | `action` | `method`: a backend method called when the button is pressed. `button`: its text. `confirm`: optional text. A string result is shown next to the button. |
 
-`visible_if` shows a field only while other settings have the given values (a list means any
-of them).
+If an option carries `{ "network": "<endpoint id>" }`, selecting it triggers the consent flow
+before the setting is saved.
 
 ## 9. Backend protocol
 
@@ -221,6 +245,7 @@ Backend → host:
 | `store.clear` | request | `{}` → `null`. Clears this plugin's store, but not its secrets. |
 | `secrets.get` | request | `{ key }` → value or `null` |
 | `files.download` | request | `{ url, sha256, dest }` → `{ path }`. Fetches a pinned file into the plugin's data folder (§5, Downloads). Returns at once if `dest` exists. |
+| `net.request` | request | `{ endpoint, url, method, headers, body_b64, timeout }` → `{ status, headers, body_b64 }`. Refused without consent. |
 | `log` | notification | `{ level, message }` |
 
 A Python helper lives in `sdk/python/harmonic_backend.py`.

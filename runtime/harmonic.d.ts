@@ -57,9 +57,16 @@ declare global {
       read(ctx: MessageContext): Promise<string>;
     };
     backend: {
-      /** Calls the plugin backend. */
+      /**
+       * Calls the plugin backend. If a request needs network consent the user hasn't given,
+       * the consent dialog is shown and the call is retried once.
+       */
       call<T = any>(method: string, params?: unknown): Promise<T>;
       on(event: string, fn: (data: any) => void): () => void;
+    };
+    network: {
+      /** Asks for consent to an endpoint's current destination if needed. Resolves true if allowed. */
+      ensureConsent(endpoint: string): Promise<boolean>;
     };
     store: {
       get<T = unknown>(key: string): Promise<T | null>;

@@ -1,6 +1,7 @@
 // Harmonic runtime, injected by the host into Signal's isolated world.
 // Exposes `Harmonic.register` to plugin UI scripts and adds Settings → Plugins.
 
+import { ensureConsent } from './consent';
 import { addDecorator, scan } from './decorate';
 import { el } from './dom';
 import * as host from './host';
@@ -73,13 +74,23 @@ function start(id: string, setup: Setup) {
       },
     },
     backend: {
-      call: (method: string, params: unknown = {}) => call(method, params),
+      async call(method: string, params: unknown = {}) {
+        try {
+          return await call(method, params);
+        } catch (e) {
+          const m = /consent_required: [^/\s]+\/(\S+)/.exec((e as Error).message);
+          if (!m) throw e;
+          if (!(await ensureConsent(id, m[1]))) throw new Error('You didn’t allow this online service.');
+          return call(method, params);
+        }
+      },
       on(event: string, fn: (data: any) => void) {
         const off = host.onEvent(id, event, fn);
         cleanups.push(off);
         return off;
       },
     },
+    network: { ensureConsent: (endpoint: string) => ensureConsent(id, endpoint) },
     store: {
       get: (key: string) => host.call('store.get', { plugin: id, key }),
       set: (key: string, value: unknown) => host.call('store.set', { plugin: id, key, value }).then(() => {}),

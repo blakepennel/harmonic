@@ -1,6 +1,6 @@
-//! Pinned downloads (SPEC §5, `downloads`). The only way a plugin gets files from the internet:
-//! from a source it declared, over HTTPS, matching a pinned SHA-256, saved inside its own data
-//! folder.
+//! Pinned downloads (SPEC §5, `downloads`). The only way a plugin gets files from the internet
+//! without the consent flow: from a source it declared, over HTTPS, matching a pinned SHA-256,
+//! saved inside its own data folder.
 
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;

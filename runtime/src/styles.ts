@@ -46,7 +46,10 @@ export const CSS = `
 .hm-dialog { width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 64px); overflow: auto; padding: 20px 24px;
   border-radius: 18px; box-shadow: 0 8px 40px var(--axo-shadow-color-elevation-3, rgba(0,0,0,.35)); }
 .hm-dialog h2 { margin: 0 0 8px; }
+.hm-dialog-icon { display: inline-flex; margin-bottom: 8px; color: var(--axo-color-label-accent); }
 .hm-dialog-body { margin: 0 0 12px; overflow-wrap: anywhere; }
+.hm-risks { margin: 0 0 16px; padding-inline-start: 18px; color: var(--axo-color-label-secondary); }
+.hm-risks li { margin: 4px 0; }
 .hm-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 .hm-deco { width: 0; min-width: 100%; }

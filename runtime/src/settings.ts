@@ -1,5 +1,6 @@
 // Settings → Plugins: a page inside Signal's own Settings, drawn with its components.
 
+import { ensureConsent } from './consent';
 import { button, confirmDialog, el, field as textField, glyph, GLYPHS, input, pluginIcon, row, section, segmented, select, toggle } from './dom';
 import * as host from './host';
 import { openSignalSettings, prefsButtons, prefsPane, SEL } from './signal';
@@ -158,6 +159,7 @@ function pluginPage(info: PluginInfo) {
       }),
     ]),
     ...[...sections].map(([name, rows]) => section(name, rows)),
+    networkSection(info),
     section('Permissions', permissionRows(info)),
     aboutSection(info),
   ];
@@ -180,7 +182,14 @@ function field(info: PluginInfo, f: SettingField): HTMLElement {
       const s = select(
         opts,
         String(value),
-        v => setSetting(id, f.key, typed(v)),
+        async v => {
+          const network = (f.options ?? []).find(o => String(o[0]) === v)?.[2]?.network;
+          // Ask now if we already know where it would go; otherwise on the first request.
+          if (network && info.endpoints[network]?.host && !(await ensureConsent(id, network))) {
+            return false;
+          }
+          await setSetting(id, f.key, typed(v));
+        },
         f.label,
       );
       return row({ ...base, trailing: s });
@@ -227,6 +236,38 @@ function field(info: PluginInfo, f: SettingField): HTMLElement {
   }
 }
 
+function networkSection(info: PluginInfo) {
+  const decls = info.manifest.permissions?.network?.endpoints ?? [];
+  if (!decls.length) return null;
+  const rows = decls.flatMap(d => {
+    const current = info.endpoints[d.id]?.host;
+    const grants = info.consents.filter(c => c.endpoint === d.id);
+    const allowed = grants.find(c => c.host === current);
+    const what = listJoin(d.data);
+    const main = row({
+      label: d.purpose.charAt(0).toUpperCase() + d.purpose.slice(1),
+      leading: glyph(GLYPHS.globe),
+      description: !current
+        ? `Sends ${what}. No service address is set.`
+        : allowed
+          ? `Allowed to send ${what} to ${current}.`
+          : `Sends ${what} to ${current}. You’ll be asked first.`,
+      trailing: allowed && button('Revoke', () => host.pluginOp('consent.revoke', info.id, { endpoint: d.id, host: current }), 'subtle-destructive'),
+    });
+    const older = grants
+      .filter(c => c.host !== current)
+      .map(c =>
+        row({
+          label: c.host,
+          description: 'Allowed earlier. Not in use now.',
+          trailing: button('Revoke', () => host.pluginOp('consent.revoke', info.id, { endpoint: d.id, host: c.host }), 'subtle-destructive'),
+        }),
+      );
+    return [main, ...older];
+  });
+  return section('Online services', rows, 'Nothing is sent anywhere until you allow it. Revoking takes effect immediately.');
+}
+
 const listJoin = (items: string[]) =>
   items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 
@@ -241,7 +282,11 @@ function permissionRows(info: PluginInfo) {
     const hosts = [...new Set(p.downloads.map(u => new URL(u).hostname))];
     rows.push([GLYPHS.download, 'Model downloads', `Fetches files it needs from ${listJoin(hosts)}, checked against pinned fingerprints.`]);
   }
-  if (!p.downloads?.length) rows.push([GLYPHS.globe, 'No internet', 'Never uses the network.']);
+  rows.push(
+    p.network?.endpoints.length
+      ? [GLYPHS.globe, 'Online services', 'Only after you allow each service.']
+      : [GLYPHS.globe, 'No internet', 'Never sends anything off this computer.'],
+  );
   if (info.manifest.backend) rows.push([GLYPHS.laptop, 'Helper program', 'Runs a program on this computer to do its work.']);
   return rows.map(([g, label, description]) => row({ leading: glyph(g), label, description }));
 }

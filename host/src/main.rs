@@ -10,6 +10,7 @@ mod cdp;
 mod download;
 mod logging;
 mod manifest;
+mod net;
 mod platform;
 mod state;
 mod store;
