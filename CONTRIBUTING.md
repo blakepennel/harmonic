@@ -1,0 +1,40 @@
+# Contributing to Harmonic
+
+Thanks for helping. Before you start:
+
+1. **Sign the CLA.** Every contribution needs the [Harmonic Contributor Agreement](CLA.md).
+   Put the agreement line in your first pull request. Without it, your pull request can't be
+   merged.
+2. **Read [SPEC.md](SPEC.md) §1.** The principles are not optional. If you're unsure whether
+   something fits, open an issue before you write code.
+
+## Plugins for the official registry
+
+A plugin is accepted when it:
+
+- works offline, fetching anything it needs only through pinned `downloads` (SPEC §5),
+- stores anything derived from messages only in the encrypted store,
+- contains no telemetry, analytics, ads, or crash reporting,
+- uses the runtime API instead of Signal internals, and fails quietly when Signal changes,
+- has a README that says what it does and what data it touches,
+- uses an OSI-approved license compatible with AGPL-3.0.
+
+Reviewers read every line of a plugin, its backend included, because the v0.1 sandbox relies
+on review (SPEC §5).
+
+## Code
+
+| Part | Language | Location |
+|---|---|---|
+| Host | Rust | `host/` |
+| Runtime and plugin API | TypeScript | `runtime/` |
+| Plugins | TypeScript UI, backend in any language | `plugins/<id>/` |
+| Python backend SDK | Python | `sdk/python/` |
+
+Keep the house style: small, readable code, with comments that explain *why*. Anything that
+depends on Signal's DOM or internals belongs in the runtime's adapters, nowhere else.
+
+## Reporting security issues
+
+Don't open a public issue. Report it privately through **Security → Report a vulnerability** on
+the repository's GitHub page.

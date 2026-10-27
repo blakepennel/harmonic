@@ -1,0 +1,101 @@
+{
+  "manifest_version": 1,
+  "id": "transcribe",
+  "name": "Voice Message Transcription",
+  "version": "0.2.0",
+  "description": "Read voice messages instead of listening. Speech recognition runs on this computer.",
+  "authors": ["Blake Pennel"],
+  "license": "AGPL-3.0-only",
+  "platforms": ["windows", "macos", "linux"],
+  "harmonic": ">=0.1",
+  "ui": { "script": "ui.js" },
+  "backend": {
+    "command": ["{python}", "-m", "transcribe_backend"],
+    "cwd": "backend"
+  },
+  "permissions": {
+    "messages": ["read"],
+    "attachments": ["audio"],
+    "storage": true,
+    "downloads": [
+      "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-",
+      "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
+    ]
+  },
+  "settings": [
+    {
+      "key": "model", "type": "select", "section": "Speech recognition", "default": "small",
+      "label": "Speech model",
+      "description": "Bigger models are more accurate but slower. Downloaded once on first use.",
+      "options": [
+        ["tiny", "Tiny — fastest, rough (105 MB)"],
+        ["base", "Base — fast, decent (160 MB)"],
+        ["small", "Small — balanced (375 MB)"],
+        ["distil-small.en", "Distil Small — English only (300 MB)"],
+        ["medium", "Medium — accurate, slow (945 MB)"],
+        ["turbo", "Large v3 Turbo — best, slowest (1 GB)"]
+      ]
+    },
+    {
+      "key": "language", "type": "select", "section": "Language", "default": "auto",
+      "label": "Spoken language",
+      "options": [
+        ["auto", "Detect automatically"], ["en", "English"], ["es", "Spanish"], ["fr", "French"],
+        ["de", "German"], ["it", "Italian"], ["pt", "Portuguese"], ["nl", "Dutch"], ["ru", "Russian"],
+        ["uk", "Ukrainian"], ["pl", "Polish"], ["tr", "Turkish"], ["ar", "Arabic"], ["hi", "Hindi"],
+        ["zh", "Chinese"], ["ja", "Japanese"], ["ko", "Korean"], ["vi", "Vietnamese"]
+      ]
+    },
+    {
+      "key": "translate", "type": "toggle", "section": "Language", "default": false,
+      "label": "Translate to English",
+      "description": "Write the transcript in English, whatever language was spoken."
+    },
+    {
+      "key": "chinese_script", "type": "segmented", "section": "Language", "default": "simplified",
+      "label": "Chinese characters",
+      "description": "Which script to write Mandarin in.",
+      "options": [["simplified", "简体"], ["traditional", "繁體"]]
+    },
+    {
+      "key": "auto_transcribe", "type": "segmented", "section": "Behavior", "default": "incoming",
+      "label": "Transcribe automatically",
+      "description": "When a voice message scrolls into view.",
+      "options": [["off", "Off"], ["incoming", "Received"], ["all", "All"]]
+    },
+    {
+      "key": "start_expanded", "type": "toggle", "section": "Behavior", "default": true,
+      "label": "Show transcripts expanded"
+    },
+    {
+      "key": "all_audio", "type": "toggle", "section": "Behavior", "default": false,
+      "label": "Also on audio files",
+      "description": "Offer transcription for audio attachments, not only voice messages."
+    },
+    {
+      "key": "vad_filter", "type": "toggle", "section": "Performance", "default": true,
+      "label": "Skip silence",
+      "description": "Faster, and avoids made-up text in silent parts or noise."
+    },
+    {
+      "key": "cpu_threads", "type": "number", "section": "Performance", "default": 0, "min": 0, "max": 64,
+      "label": "CPU threads",
+      "description": "0 picks automatically."
+    },
+    {
+      "key": "unload_after_minutes", "type": "number", "section": "Performance", "default": 10, "min": 0, "max": 1440,
+      "label": "Free memory after idle",
+      "description": "Minutes before the model is unloaded. 0 keeps it loaded."
+    },
+    {
+      "key": "cache_transcripts", "type": "toggle", "section": "Privacy", "default": true,
+      "label": "Remember transcripts",
+      "description": "Saved encrypted on this computer, so they appear instantly next time."
+    },
+    {
+      "key": "clear_cache", "type": "action", "section": "Privacy", "method": "clear_cache", "button": "Clear",
+      "label": "Clear saved transcripts",
+      "confirm": "Delete every saved transcript? Voice messages can be transcribed again."
+    }
+  ]
+}

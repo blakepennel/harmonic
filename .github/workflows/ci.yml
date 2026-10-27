@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: runtime/package-lock.json
+      - name: Runtime and plugin UIs
+        working-directory: runtime
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npm run build
+
+      - name: Linux keystore headers
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: host
+      - name: Host
+        working-directory: host
+        run: |
+          cargo build --locked
+          cargo test --locked
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Python SDK
+        run: python sdk/python/tests/test_protocol.py
+      - name: Plugin manifests
+        run: python -c "import json,glob; [json.load(open(p, encoding='utf-8')) for p in glob.glob('plugins/*/plugin.json') + glob.glob('plugins/*/backend/models.json')]"

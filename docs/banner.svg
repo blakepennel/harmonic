@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-labelledby="t d">
+  <title id="t">Harmonic</title>
+  <desc id="d">Local-first, encrypted plugins for Signal Desktop</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1F4FD1"/>
+      <stop offset="0.55" stop-color="#3A6EF0"/>
+      <stop offset="1" stop-color="#5B8BFF"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.82" cy="0.2" r="0.6">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <path id="piece" d="M10 2.75a2.25 2.25 0 0 0-2.25 2.25v.75H5.5A1.75 1.75 0 0 0 3.75 7.5v3.25H5a2.25 2.25 0 0 1 0 4.5H3.75v3.25c0 .97.78 1.75 1.75 1.75h3.25V19a2.25 2.25 0 0 1 4.5 0v1.25h3.25c.97 0 1.75-.78 1.75-1.75v-2.25H19a2.25 2.25 0 0 0 0-4.5h-.75V7.5c0-.97-.78-1.75-1.75-1.75h-2.25V5A2.25 2.25 0 0 0 12 2.75h-2Z"/>
+    <clipPath id="card"><rect width="1280" height="320" rx="24"/></clipPath>
+  </defs>
+
+  <g clip-path="url(#card)">
+    <rect width="1280" height="320" fill="url(#bg)"/>
+    <rect width="1280" height="320" fill="url(#glow)"/>
+
+    <!-- Interlocking pieces fading off the right edge -->
+    <g fill="none" stroke="#FFFFFF" stroke-linejoin="round">
+      <use href="#piece" transform="translate(990 -40) scale(9)" stroke-width="0.22" stroke-opacity="0.16"/>
+      <use href="#piece" transform="translate(1120 130) scale(9) rotate(90 12 12)" stroke-width="0.22" stroke-opacity="0.12"/>
+      <use href="#piece" transform="translate(1110 -90) scale(7)" stroke-width="0.28" stroke-opacity="0.09"/>
+      <use href="#piece" transform="translate(1000 200) scale(6) rotate(-90 12 12)" stroke-width="0.32" stroke-opacity="0.08"/>
+    </g>
+  </g>
+
+  <!-- Mark -->
+  <rect x="88" y="96" width="128" height="128" rx="32" fill="#FFFFFF"/>
+  <use href="#piece" transform="translate(152 160) scale(4.1) translate(-12.5 -11.5)" fill="none" stroke="#2C5EE8" stroke-width="1.7" stroke-linejoin="round"/>
+
+  <!-- Wordmark -->
+  <g font-family="Inter, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" fill="#FFFFFF">
+    <text x="252" y="168" font-size="76" font-weight="700" letter-spacing="-2">Harmonic</text>
+    <text x="254" y="214" font-size="27" font-weight="500" fill-opacity="0.92">Local-first, encrypted plugins for Signal Desktop</text>
+    <text x="255" y="252" font-size="17" font-weight="600" letter-spacing="2.5" fill-opacity="0.66">OPEN STANDARD  ·  ON-DEVICE  ·  ENCRYPTED  ·  MULTI-PLATFORM</text>
+  </g>
+</svg>

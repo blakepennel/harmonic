@@ -1,0 +1,10 @@
+# build output
+host/target/
+runtime/node_modules/
+runtime/dist/
+plugins/*/ui.js
+
+# per-machine
+plugins/*/.venv/
+__pycache__/
+*.pyc
