@@ -6,7 +6,9 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "strict": true,
     "noEmit": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true
   },
-  "include": ["src", "harmonic.d.ts", "../plugins/*/ui.ts"]
+  "include": ["src", "test", "harmonic.d.ts", "vitest.config.ts", "../plugins/*/ui.ts"]
 }

@@ -17,6 +17,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # First: the host's tests start real Python backends.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -26,26 +31,29 @@ jobs:
         working-directory: runtime
         run: |
           npm ci
-          npx tsc --noEmit
+          npm run check
+          npm test
           npm run build
 
       - name: Linux keystore headers
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: host
       - name: Host
         working-directory: host
         run: |
-          cargo build --locked
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
       - name: Python SDK
-        run: python sdk/python/tests/test_protocol.py
+        run: python -W error::ResourceWarning -m unittest discover -s sdk/python/tests -v
+      - name: Transcription backend
+        run: python -W error::ResourceWarning -m unittest discover -s plugins/transcribe/backend/tests -v
       - name: Plugin manifests
         run: python -c "import json,glob; [json.load(open(p, encoding='utf-8')) for p in glob.glob('plugins/*/plugin.json') + glob.glob('plugins/*/backend/models.json')]"

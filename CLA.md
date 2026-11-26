@@ -1,5 +1,10 @@
 # Harmonic Contributor Agreement, v1.0
 
+> [!IMPORTANT]
+> **Not yet reviewed by a lawyer.** This agreement was written in good faith but has not had a
+> legal review, and its terms may change before it is used. Until that review is done, Harmonic
+> doesn't accept pull requests. Issues, bug reports, and discussion are welcome.
+
 This agreement is between **you** (the person or entity submitting a Contribution) and
 **Blake Pennel**, together with Blake Pennel's heirs, successors, and assigns (the
 **"Maintainer"**). It covers every Contribution you submit to the Harmonic project, now or in

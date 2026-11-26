@@ -6,10 +6,16 @@
   "description": "Harmonic's in-Signal runtime: plugin API, Settings page, consent dialog.",
   "scripts": {
     "build": "node build.mjs",
-    "check": "tsc --noEmit"
+    "check": "tsc --noEmit",
+    "test": "vitest run",
+    "coverage": "vitest run --coverage"
   },
   "devDependencies": {
+    "@types/node": "22.15.30",
+    "@vitest/coverage-v8": "3.2.4",
     "esbuild": "0.25.10",
-    "typescript": "5.9.3"
+    "jsdom": "26.1.0",
+    "typescript": "5.9.3",
+    "vitest": "3.2.4"
   }
 }

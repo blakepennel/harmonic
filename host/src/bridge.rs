@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use anyhow::{anyhow, Result};
-use serde_json::{json, Value};
+use anyhow::{Result, anyhow};
+use serde_json::{Value, json};
 
 use crate::cdp::Cdp;
 use crate::state::App;
@@ -139,11 +139,7 @@ async fn dispatch(app: &Arc<App>, req: &Value) -> Result<Value> {
     let plugin = req["plugin"].as_str().unwrap_or_default();
     let s = |k: &str| req[k].as_str().ok_or_else(|| anyhow!("missing {k}"));
     let require_enabled = || {
-        if app.is_enabled(plugin) {
-            Ok(())
-        } else {
-            Err(anyhow!("{plugin} is turned off"))
-        }
+        if app.is_enabled(plugin) { Ok(()) } else { Err(anyhow!("{plugin} is turned off")) }
     };
 
     match op {
@@ -210,5 +206,181 @@ async fn dispatch(app: &Arc<App>, req: &Value) -> Result<Value> {
             Ok(Value::Null)
         }
         _ => Err(anyhow!("unknown op {op:?}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::{Fixture, app, echo_plugin, full_manifest};
+
+    async fn op(f: &Fixture, req: Value) -> Result<Value> {
+        dispatch(&f.app, &req).await
+    }
+
+    async fn op_err(f: &Fixture, req: Value) -> String {
+        format!("{:#}", op(f, req).await.expect_err("expected an error"))
+    }
+
+    #[tokio::test]
+    async fn hello_describes_the_host_and_every_plugin() {
+        let f = app(&[full_manifest("full")]);
+        let r = op(&f, json!({ "op": "hello" })).await.unwrap();
+        assert_eq!(r["version"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(r["platform"], crate::PLATFORM);
+        assert_eq!(r["host"]["relaunch_after_update"], true);
+        let p = &r["plugins"][0];
+        assert_eq!(p["id"], "full");
+        assert_eq!(p["enabled"], true);
+        assert_eq!(p["manifest"]["name"], "Plugin full", "the runtime gets the whole manifest");
+        assert_eq!(p["settings"]["provider"], "local");
+        assert_eq!(p["secrets_set"], json!([]));
+        assert_eq!(p["consents"], json!([]));
+        assert_eq!(p["endpoints"]["fixed"]["host"], "fixed.example.com");
+        assert_eq!(p["endpoints"]["api"]["host"], Value::Null, "no address set yet");
+    }
+
+    #[tokio::test]
+    async fn secret_values_never_reach_the_ui() {
+        let f = app(&[full_manifest("full")]);
+        let info =
+            op(&f, json!({ "op": "secrets.set", "plugin": "full", "key": "api_key", "value": "sk-live-SECRET" }))
+                .await
+                .unwrap();
+        assert_eq!(info["secrets_set"], json!(["api_key"]));
+        for r in [
+            info,
+            op(&f, json!({ "op": "hello" })).await.unwrap(),
+            op(&f, json!({ "op": "plugin.info", "plugin": "full" })).await.unwrap(),
+        ] {
+            assert!(!r.to_string().contains("sk-live-SECRET"), "{r}");
+        }
+        let info =
+            op(&f, json!({ "op": "secrets.set", "plugin": "full", "key": "api_key", "value": null })).await.unwrap();
+        assert_eq!(info["secrets_set"], json!([]));
+        assert!(
+            op_err(&f, json!({ "op": "secrets.set", "plugin": "full", "key": "provider", "value": "x" }))
+                .await
+                .contains("no secret setting")
+        );
+    }
+
+    #[tokio::test]
+    async fn settings_set_returns_fresh_info_and_moves_endpoints() {
+        let f = app(&[full_manifest("full")]);
+        let info = op(
+            &f,
+            json!({ "op": "settings.set", "plugin": "full", "key": "api_url", "value": "https://api.example.com/v1" }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(info["settings"]["api_url"], "https://api.example.com/v1");
+        assert_eq!(info["endpoints"]["api"]["host"], "api.example.com");
+        assert!(
+            op_err(&f, json!({ "op": "settings.set", "plugin": "full", "key": "api_key", "value": "x" }))
+                .await
+                .contains("no plain setting")
+        );
+        assert!(
+            op_err(&f, json!({ "op": "settings.set", "plugin": "full", "value": 1 })).await.contains("missing key")
+        );
+    }
+
+    #[tokio::test]
+    async fn settings_changes_reach_a_running_backend() {
+        let f = echo_plugin("echo");
+        op(&f, json!({ "op": "backend.call", "plugin": "echo", "method": "echo", "params": {} })).await.unwrap();
+        op(&f, json!({ "op": "settings.set", "plugin": "echo", "key": "mode", "value": "live" })).await.unwrap();
+        let s = op(&f, json!({ "op": "backend.call", "plugin": "echo", "method": "settings" })).await.unwrap();
+        assert_eq!(s["mode"], "live");
+        backend::stop_all(&f.app).await;
+    }
+
+    #[tokio::test]
+    async fn turning_a_plugin_off_stops_it_and_blocks_its_backend() {
+        let f = echo_plugin("echo");
+        op(&f, json!({ "op": "backend.call", "plugin": "echo", "method": "echo" })).await.unwrap();
+        let info = op(&f, json!({ "op": "plugin.enable", "plugin": "echo", "enabled": false })).await.unwrap();
+        assert_eq!(info["enabled"], false);
+        assert!(f.app.backends.lock().await.is_empty(), "its backend was stopped");
+        assert!(
+            op_err(&f, json!({ "op": "backend.call", "plugin": "echo", "method": "echo" }))
+                .await
+                .contains("turned off")
+        );
+        assert!(!f.reopen().is_enabled("echo"), "the choice is saved");
+
+        op(&f, json!({ "op": "plugin.enable", "plugin": "echo", "enabled": true })).await.unwrap();
+        assert!(op(&f, json!({ "op": "backend.call", "plugin": "echo", "method": "echo" })).await.is_ok());
+        backend::stop_all(&f.app).await;
+    }
+
+    #[tokio::test]
+    async fn store_ops_round_trip() {
+        let f = app(&[full_manifest("full")]);
+        assert_eq!(op(&f, json!({ "op": "store.get", "plugin": "full", "key": "k" })).await.unwrap(), Value::Null);
+        op(&f, json!({ "op": "store.set", "plugin": "full", "key": "k", "value": [1, "two"] })).await.unwrap();
+        assert_eq!(
+            op(&f, json!({ "op": "store.get", "plugin": "full", "key": "k" })).await.unwrap(),
+            json!([1, "two"])
+        );
+        op(&f, json!({ "op": "store.clear", "plugin": "full" })).await.unwrap();
+        assert_eq!(op(&f, json!({ "op": "store.get", "plugin": "full", "key": "k" })).await.unwrap(), Value::Null);
+    }
+
+    #[tokio::test]
+    async fn consent_grant_and_revoke() {
+        let f = app(&[full_manifest("full")]);
+        let info = op(
+            &f,
+            json!({ "op": "consent.grant", "plugin": "full", "endpoint": "fixed", "host": "fixed.example.com" }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(info["consents"][0]["host"], "fixed.example.com");
+        assert!(
+            op_err(&f, json!({ "op": "consent.grant", "plugin": "full", "endpoint": "nope", "host": "h" }))
+                .await
+                .contains("declares no endpoint")
+        );
+        assert!(
+            op_err(&f, json!({ "op": "consent.grant", "plugin": "full", "endpoint": "fixed" }))
+                .await
+                .contains("missing host")
+        );
+        let info = op(
+            &f,
+            json!({ "op": "consent.revoke", "plugin": "full", "endpoint": "fixed", "host": "fixed.example.com" }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(info["consents"], json!([]));
+    }
+
+    #[tokio::test]
+    async fn host_settings() {
+        let f = app(&[]);
+        op(&f, json!({ "op": "host.set", "key": "relaunch_after_update", "value": false })).await.unwrap();
+        assert!(!f.reopen().config.lock().unwrap().relaunch_after_update);
+        assert!(
+            op_err(&f, json!({ "op": "host.set", "key": "debug", "value": true }))
+                .await
+                .contains("unknown host setting")
+        );
+    }
+
+    #[tokio::test]
+    async fn unknown_ops_and_plugins_are_errors() {
+        let f = app(&[full_manifest("full")]);
+        assert!(op_err(&f, json!({ "op": "shell.exec" })).await.contains("unknown op"));
+        assert!(op_err(&f, json!({})).await.contains("unknown op"));
+        assert!(op_err(&f, json!({ "op": "plugin.info", "plugin": "ghost" })).await.contains("unknown plugin"));
+        assert!(op_err(&f, json!({ "op": "plugin.enable", "plugin": "ghost" })).await.contains("unknown plugin"));
+    }
+
+    #[tokio::test]
+    async fn emit_without_a_signal_window_is_a_no_op() {
+        let f = app(&[]);
+        emit(&f.app, "full", "progress", json!({ "pct": 1 })).await;
     }
 }

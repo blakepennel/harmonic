@@ -213,9 +213,11 @@ Harmonic.register('transcribe', h => {
 
   h.settings.onChange(next => {
     const remount = next.all_audio !== settings.all_audio;
+    // Turning remembering off forgets what was shown, once; later changes leave transcripts alone.
+    const forget = settings.cache_transcripts !== false && next.cache_transcripts === false;
     settings = next;
-    if (!next.cache_transcripts) for (const [k, s] of state) if (s.status === 'done') state.set(k, { status: 'idle' });
-    if (remount || !next.cache_transcripts) deco.refresh();
+    if (forget) for (const [k, s] of state) if (s.status === 'done') state.set(k, { status: 'idle' });
+    if (remount || forget) deco.refresh();
   });
 
   const hotkey = (e: KeyboardEvent) => {

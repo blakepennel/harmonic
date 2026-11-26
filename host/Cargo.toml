@@ -22,3 +22,6 @@ sysinfo = "0.39.6"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "process", "io-util", "sync", "time", "fs"] }
 tokio-tungstenite = "0.30.0"
 url = "2.5.8"
+
+[dev-dependencies]
+tempfile = "3"

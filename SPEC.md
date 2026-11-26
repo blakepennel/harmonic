@@ -248,7 +248,8 @@ Backend → host:
 | `net.request` | request | `{ endpoint, url, method, headers, body_b64, timeout }` → `{ status, headers, body_b64 }`. Refused without consent. |
 | `log` | notification | `{ level, message }` |
 
-A Python helper lives in `sdk/python/harmonic_backend.py`.
+A Python helper lives in `sdk/python/harmonic_backend.py`, and `sdk/python/harmonic_testing.py`
+provides a fake host for testing a backend (in any language) as a real process.
 
 On Windows, a thread blocked reading a synchronous pipe blocks every other call on that handle,
 and each DLL the backend loads later queries the standard handles. A backend that reads stdin

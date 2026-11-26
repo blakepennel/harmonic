@@ -5,8 +5,8 @@ use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use anyhow::{anyhow, Result};
-use serde_json::{json, Value};
+use anyhow::{Result, anyhow};
+use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, Command};
 use tokio::sync::oneshot;
@@ -152,7 +152,9 @@ async fn read_loop(app: Arc<App>, plugin_id: String, backend: Arc<Backend>, stdo
                 tokio::spawn(async move {
                     let reply = match handle_host_request(&app, &plugin_id, &method, params).await {
                         Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
-                        Err(e) => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": format!("{e:#}") } }),
+                        Err(e) => {
+                            json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": format!("{e:#}") } })
+                        }
                     };
                     let _ = backend.send(reply).await;
                 });
@@ -198,5 +200,144 @@ pub async fn stop_all(app: &App) {
     let all: Vec<_> = app.backends.lock().await.drain().map(|(_, b)| b).collect();
     for b in all {
         b.shutdown().await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! These run the Python SDK's echo backend (sdk/python/tests/echo_backend.py) as a real
+    //! child process, so they need `python` (Windows) or `python3` on PATH.
+    use super::*;
+    use crate::testing::{app, echo_plugin, manifest};
+
+    #[test]
+    fn python_placeholder_prefers_the_plugins_venv() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(resolve_program("node", dir.path()), "node", "other programs pass through");
+        assert_eq!(resolve_program("{python}", dir.path()), if cfg!(windows) { "python" } else { "python3" });
+        #[cfg(windows)]
+        let venv = dir.path().join(".venv/Scripts/python.exe");
+        #[cfg(not(windows))]
+        let venv = dir.path().join(".venv/bin/python");
+        std::fs::create_dir_all(venv.parent().unwrap()).unwrap();
+        std::fs::write(&venv, b"").unwrap();
+        assert_eq!(resolve_program("{python}", dir.path()), venv.to_string_lossy());
+    }
+
+    #[tokio::test]
+    async fn calls_reach_the_backend_and_it_can_use_the_encrypted_store() {
+        let f = echo_plugin("echo");
+        f.app.store_set("echo", "x", json!("from the store")).unwrap();
+        let b = get(&f.app, "echo").await.unwrap();
+        let r = b.call("echo", json!({ "n": 1 })).await.unwrap();
+        assert_eq!(r, json!({ "echo": { "n": 1 }, "x": "from the store" }));
+        stop(&f.app, "echo").await;
+    }
+
+    #[tokio::test]
+    async fn backend_errors_become_call_errors() {
+        let f = echo_plugin("echo");
+        let b = get(&f.app, "echo").await.unwrap();
+        assert_eq!(b.call("boom", json!({})).await.unwrap_err().to_string(), "kaboom");
+        assert!(b.call("no-such-method", json!({})).await.unwrap_err().to_string().contains("method not found"));
+        assert!(b.call("echo", json!({})).await.is_ok(), "still usable after errors");
+        stop(&f.app, "echo").await;
+    }
+
+    #[tokio::test]
+    async fn initialize_carries_settings_and_changes_follow() {
+        let f = echo_plugin("echo");
+        let b = get(&f.app, "echo").await.unwrap();
+        assert_eq!(b.call("settings", json!({})).await.unwrap(), json!({ "mode": "start" }), "secrets are not sent");
+        let settings = f.app.set_setting("echo", "mode", json!("changed")).unwrap();
+        b.notify("settings.changed", json!({ "settings": settings })).await.unwrap();
+        assert_eq!(b.call("settings", json!({})).await.unwrap()["mode"], "changed");
+        stop(&f.app, "echo").await;
+    }
+
+    #[tokio::test]
+    async fn backends_read_secrets_on_request() {
+        let f = echo_plugin("echo");
+        f.app.secret_set("echo", "k", Some("sk-123".into())).unwrap();
+        let b = get(&f.app, "echo").await.unwrap();
+        assert_eq!(b.call("secret", json!({})).await.unwrap(), "sk-123");
+        stop(&f.app, "echo").await;
+    }
+
+    #[tokio::test]
+    async fn one_process_per_plugin_restarted_after_stop() {
+        let f = echo_plugin("echo");
+        let a = get(&f.app, "echo").await.unwrap();
+        let b = get(&f.app, "echo").await.unwrap();
+        assert!(Arc::ptr_eq(&a, &b));
+        stop(&f.app, "echo").await;
+        assert!(f.app.backends.lock().await.is_empty());
+        assert!(a.call("echo", json!({})).await.is_err(), "the stopped process is gone");
+        let c = get(&f.app, "echo").await.unwrap();
+        assert!(!Arc::ptr_eq(&a, &c));
+        assert!(c.call("echo", json!({})).await.is_ok());
+        stop_all(&f.app).await;
+        assert!(f.app.backends.lock().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn stderr_goes_to_the_plugins_log() {
+        let f = echo_plugin("echo");
+        let b = get(&f.app, "echo").await.unwrap();
+        b.call("echo", json!({})).await.unwrap(); // the handler print()s, which the SDK sends to stderr
+        stop(&f.app, "echo").await;
+        let log = std::fs::read_to_string(f.app.plugin_dir("echo").join("backend.log")).unwrap();
+        assert!(log.contains("stray print from handler"), "{log}");
+    }
+
+    #[tokio::test]
+    async fn a_backend_that_dies_at_startup_is_reported_and_forgotten() {
+        let m = manifest("dies", json!({ "backend": { "command": ["{python}", "-c", "import sys; sys.exit(3)"] } }));
+        let f = app(&[m]);
+        let e = get(&f.app, "dies").await.err().unwrap().to_string();
+        assert!(e.contains("failed to initialize"), "{e}");
+        assert!(f.app.backends.lock().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn missing_or_unstartable_backends_are_errors() {
+        let f = app(&[
+            manifest("nobackend", json!({})),
+            manifest("badexe", json!({ "backend": { "command": ["definitely-not-a-real-program-xyz"] } })),
+        ]);
+        assert!(get(&f.app, "nobackend").await.err().unwrap().to_string().contains("has no backend"));
+        assert!(get(&f.app, "badexe").await.err().unwrap().to_string().contains("couldn't start"));
+        assert!(get(&f.app, "ghost").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn host_requests_are_checked_like_ui_requests() {
+        let f = app(&[manifest("nostore", json!({}))]);
+        let e = handle_host_request(&f.app, "nostore", "store.get", json!({ "key": "k" })).await.unwrap_err();
+        assert!(e.to_string().contains("storage permission"));
+        assert!(
+            handle_host_request(&f.app, "nostore", "store.set", json!({}))
+                .await
+                .unwrap_err()
+                .to_string()
+                .contains("missing key")
+        );
+        assert!(
+            handle_host_request(&f.app, "nostore", "shell.exec", json!({}))
+                .await
+                .unwrap_err()
+                .to_string()
+                .contains("unknown host method")
+        );
+        let e = handle_host_request(&f.app, "nostore", "net.request", json!({ "endpoint": "x" })).await.unwrap_err();
+        assert!(e.to_string().contains("declares no endpoint"));
+        let e = handle_host_request(
+            &f.app,
+            "nostore",
+            "files.download",
+            json!({ "url": "https://x.example/a", "sha256": "0" }),
+        )
+        .await;
+        assert!(e.unwrap_err().to_string().contains("no permission"));
     }
 }

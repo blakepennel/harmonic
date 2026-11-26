@@ -109,7 +109,9 @@ function start(id: string, setup: Setup) {
 
   try {
     const r = setup(h);
-    if (r && typeof r.dispose === 'function') cleanups.unshift(() => r.dispose!());
+    // Cleanups run newest first, so the plugin's dispose runs while its CSS, listeners and
+    // decorations are still there.
+    if (r && typeof r.dispose === 'function') cleanups.push(() => r.dispose!());
   } catch (e) {
     console.error(`[harmonic] ${id} failed to start`, e);
   }

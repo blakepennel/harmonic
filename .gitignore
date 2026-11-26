@@ -2,6 +2,7 @@
 host/target/
 runtime/node_modules/
 runtime/dist/
+runtime/coverage/
 plugins/*/ui.js
 
 # per-machine

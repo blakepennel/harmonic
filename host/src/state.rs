@@ -1,17 +1,17 @@
 //! Everything the host persists, plus the shared app state.
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::backend::Backend;
 use crate::cdp::Cdp;
 use crate::manifest::Plugin;
-use crate::store::{write_atomic, SealedMap, Vault};
+use crate::store::{SealedMap, Vault, write_atomic};
 
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
@@ -50,11 +50,11 @@ pub struct App {
     files: Mutex<()>,
 }
 
-fn read_json<T: for<'de> Deserialize<'de> + Default>(path: &PathBuf) -> T {
+fn read_json<T: for<'de> Deserialize<'de> + Default>(path: &Path) -> T {
     std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 
-fn write_json<T: Serialize>(path: &PathBuf, value: &T) -> Result<()> {
+fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     write_atomic(path, &serde_json::to_vec_pretty(value)?)
 }
 
@@ -120,6 +120,11 @@ impl App {
     }
 
     // ---- encrypted store and secrets ----
+    #[cfg(test)]
+    pub fn set_vault(&self, vault: Vault) {
+        let _ = self.vault.set(Ok(vault));
+    }
+
     pub fn vault(&self) -> Result<&Vault> {
         self.vault
             .get_or_init(|| Vault::open().map_err(|e| format!("{e:#}")))
@@ -227,5 +232,211 @@ impl App {
         write_json(&self.data_dir.join("consents.json"), &*consents)?;
         log::info!("consent revoked: {plugin}/{endpoint} -> {host}");
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::{app, full_manifest, manifest};
+    use serde_json::json;
+
+    #[test]
+    fn plugins_are_on_until_turned_off_and_that_persists() {
+        let f = app(&[manifest("alpha", json!({}))]);
+        assert!(f.app.is_enabled("alpha"));
+        assert!(f.app.is_enabled("never-heard-of"), "bundled plugins default to on");
+        f.app.config.lock().unwrap().enabled.insert("alpha".into(), false);
+        f.app.config.lock().unwrap().relaunch_after_update = false;
+        f.app.save_config().unwrap();
+        let again = f.reopen();
+        assert!(!again.is_enabled("alpha"));
+        assert!(!again.config.lock().unwrap().relaunch_after_update);
+    }
+
+    #[test]
+    fn host_config_defaults_survive_a_corrupt_file() {
+        let f = app(&[]);
+        std::fs::create_dir_all(f.data_dir()).unwrap();
+        std::fs::write(f.data_dir().join("harmonic.json"), "garbage").unwrap();
+        std::fs::write(f.data_dir().join("consents.json"), "[{").unwrap();
+        let again = f.reopen();
+        assert!(again.config.lock().unwrap().relaunch_after_update);
+        assert!(again.consents.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn unknown_plugins_are_errors() {
+        let f = app(&[]);
+        assert!(f.app.plugin("ghost").is_err());
+        assert!(f.app.settings("ghost").is_err());
+        assert!(f.app.set_setting("ghost", "k", json!(1)).is_err());
+    }
+
+    #[test]
+    fn settings_default_then_persist() {
+        let f = app(&[full_manifest("full")]);
+        assert_eq!(f.app.settings("full").unwrap()["provider"], "local");
+        let after = f.app.set_setting("full", "provider", json!("api")).unwrap();
+        assert_eq!(after["provider"], "api");
+        assert_eq!(after["beam"], 5, "the returned map is complete, defaults included");
+        assert_eq!(f.reopen().settings("full").unwrap()["provider"], "api");
+        let on_disk: Value =
+            serde_json::from_slice(&std::fs::read(f.app.plugin_dir("full").join("settings.json")).unwrap()).unwrap();
+        assert_eq!(on_disk, json!({ "provider": "api" }), "only changed values are written");
+    }
+
+    #[test]
+    fn set_setting_refuses_secrets_actions_and_undeclared_keys() {
+        let f = app(&[full_manifest("full")]);
+        for key in ["api_key", "clear", "undeclared"] {
+            assert!(f.app.set_setting("full", key, json!("x")).is_err(), "{key}");
+        }
+        assert!(!f.app.plugin_dir("full").join("settings.json").exists());
+    }
+
+    #[test]
+    fn concurrent_setting_writes_all_land() {
+        // Requests from the UI and the backend arrive on different tasks; none may be lost.
+        let keys = ["provider", "api_url", "beam", "remember", "threads"];
+        let f = app(&[full_manifest("full")]);
+        std::thread::scope(|s| {
+            for (i, key) in keys.iter().enumerate() {
+                let a = f.app.clone();
+                s.spawn(move || {
+                    for n in 0..20 {
+                        a.set_setting("full", key, json!(format!("{i}-{n}"))).unwrap();
+                    }
+                });
+            }
+        });
+        let saved = f.app.saved_settings("full");
+        for (i, key) in keys.iter().enumerate() {
+            assert_eq!(saved[*key], json!(format!("{i}-19")), "{key}");
+        }
+    }
+
+    #[test]
+    fn store_requires_the_storage_permission() {
+        let f = app(&[manifest("nostore", json!({}))]);
+        let errors = [
+            f.app.store_get("nostore", "k").err(),
+            f.app.store_set("nostore", "k", json!(1)).err(),
+            f.app.store_clear("nostore").err(),
+        ];
+        for e in errors {
+            assert!(format!("{:#}", e.unwrap()).contains("storage permission"));
+        }
+    }
+
+    #[test]
+    fn store_set_get_delete_clear() {
+        let f = app(&[full_manifest("full")]);
+        assert_eq!(f.app.store_get("full", "k").unwrap(), Value::Null);
+        f.app.store_set("full", "k", json!({ "text": "hola", "n": [1, 2] })).unwrap();
+        f.app.store_set("full", "other", json!(true)).unwrap();
+        assert_eq!(f.app.store_get("full", "k").unwrap(), json!({ "text": "hola", "n": [1, 2] }));
+        f.app.store_set("full", "k", Value::Null).unwrap();
+        assert_eq!(f.app.store_get("full", "k").unwrap(), Value::Null, "setting null deletes");
+        assert_eq!(f.app.store_get("full", "other").unwrap(), json!(true));
+        f.app.store_clear("full").unwrap();
+        assert_eq!(f.app.store_get("full", "other").unwrap(), Value::Null);
+    }
+
+    #[test]
+    fn store_is_encrypted_and_per_plugin() {
+        let f = app(&[full_manifest("one"), full_manifest("two")]);
+        f.app.store_set("one", "k", json!("private transcript")).unwrap();
+        assert_eq!(f.app.store_get("two", "k").unwrap(), Value::Null);
+        let raw = std::fs::read(f.app.plugin_dir("one").join("store.bin")).unwrap();
+        assert!(!raw.windows(7).any(|w| w == b"private"));
+        f.app.store_clear("two").unwrap();
+        assert_eq!(f.app.store_get("one", "k").unwrap(), json!("private transcript"));
+    }
+
+    #[test]
+    fn concurrent_store_writes_all_land() {
+        let f = app(&[full_manifest("full")]);
+        std::thread::scope(|s| {
+            for t in 0..4 {
+                let a = f.app.clone();
+                s.spawn(move || {
+                    for n in 0..10 {
+                        a.store_set("full", &format!("t{t}-{n}"), json!(n)).unwrap();
+                    }
+                });
+            }
+        });
+        for t in 0..4 {
+            for n in 0..10 {
+                assert_eq!(f.app.store_get("full", &format!("t{t}-{n}")).unwrap(), json!(n));
+            }
+        }
+    }
+
+    #[test]
+    fn secrets_are_encrypted_and_never_in_settings() {
+        let f = app(&[full_manifest("full")]);
+        assert!(f.app.secret_set("full", "provider", Some("x".into())).is_err(), "not a secret field");
+        assert!(f.app.secrets_set("full").is_empty());
+        f.app.secret_set("full", "api_key", Some("sk-test-123".into())).unwrap();
+        assert_eq!(f.app.secrets_set("full"), vec!["api_key".to_string()]);
+        assert_eq!(f.app.secret_get("full", "api_key").unwrap(), json!("sk-test-123"));
+        let raw = std::fs::read(f.app.plugin_dir("full").join("secrets.bin")).unwrap();
+        assert!(!raw.windows(11).any(|w| w == b"sk-test-123"));
+        assert!(!f.app.settings("full").unwrap().contains_key("api_key"));
+
+        f.app.secret_set("full", "api_key", Some(String::new())).unwrap();
+        assert!(f.app.secrets_set("full").is_empty(), "an empty value removes the secret");
+        f.app.secret_set("full", "api_key", Some("again".into())).unwrap();
+        f.app.secret_set("full", "api_key", None).unwrap();
+        assert_eq!(f.app.secret_get("full", "api_key").unwrap(), Value::Null);
+    }
+
+    #[test]
+    fn clearing_the_store_keeps_secrets() {
+        let f = app(&[full_manifest("full")]);
+        f.app.secret_set("full", "api_key", Some("keep".into())).unwrap();
+        f.app.store_clear("full").unwrap();
+        assert_eq!(f.app.secret_get("full", "api_key").unwrap(), json!("keep"));
+    }
+
+    #[test]
+    fn consent_is_per_plugin_endpoint_and_host() {
+        let f = app(&[full_manifest("one"), full_manifest("two")]);
+        assert!(!f.app.has_consent("one", "api", "api.example.com"));
+        f.app.grant("one", "api", "API.Example.com").unwrap();
+        assert!(f.app.has_consent("one", "api", "api.example.com"), "hosts compare case-insensitively");
+        assert!(!f.app.has_consent("one", "api", "evil.example.com"));
+        assert!(!f.app.has_consent("one", "fixed", "api.example.com"));
+        assert!(!f.app.has_consent("two", "api", "api.example.com"));
+        assert_eq!(f.app.consents_for("one")[0].host, "api.example.com", "stored lowercase");
+        assert!(f.app.consents_for("two").is_empty());
+    }
+
+    #[test]
+    fn grant_is_idempotent_validated_and_persisted() {
+        let f = app(&[full_manifest("one")]);
+        assert!(f.app.grant("one", "undeclared", "h.example").is_err());
+        assert!(f.app.grant("ghost", "api", "h.example").is_err());
+        f.app.grant("one", "api", "h.example").unwrap();
+        f.app.grant("one", "api", "H.EXAMPLE").unwrap();
+        assert_eq!(f.app.consents_for("one").len(), 1);
+        assert!(chrono::DateTime::parse_from_rfc3339(&f.app.consents_for("one")[0].granted_at).is_ok());
+        assert!(f.reopen().has_consent("one", "api", "h.example"), "consent survives a restart");
+    }
+
+    #[test]
+    fn revoke_removes_only_that_grant() {
+        let f = app(&[full_manifest("one")]);
+        f.app.grant("one", "api", "a.example").unwrap();
+        f.app.grant("one", "api", "b.example").unwrap();
+        f.app.grant("one", "fixed", "a.example").unwrap();
+        f.app.revoke("one", "api", "A.example").unwrap();
+        assert!(!f.app.has_consent("one", "api", "a.example"));
+        assert!(f.app.has_consent("one", "api", "b.example"));
+        assert!(f.app.has_consent("one", "fixed", "a.example"));
+        assert!(!f.reopen().has_consent("one", "api", "a.example"), "revocation is saved");
+        f.app.revoke("one", "api", "never-granted.example").unwrap();
     }
 }

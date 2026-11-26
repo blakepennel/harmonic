@@ -14,6 +14,8 @@ mod net;
 mod platform;
 mod state;
 mod store;
+#[cfg(test)]
+mod testing;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -70,7 +72,10 @@ fn ensure_signal(autostart: bool) -> Option<u16> {
     }
     if platform::signal_running() {
         let ok = autostart
-            || platform::ask(TITLE, "Signal is already running without plugins.\n\nRestart Signal now to turn them on?");
+            || platform::ask(
+                TITLE,
+                "Signal is already running without plugins.\n\nRestart Signal now to turn them on?",
+            );
         if !ok {
             return None;
         }
@@ -113,7 +118,9 @@ fn main() {
     if platform::signal_executable().is_none() {
         let msg = match platform::target() {
             platform::Target::Installed => "Signal Desktop isn't installed in the usual place.",
-            platform::Target::Source(_) => "That Signal-Desktop checkout has no Electron yet. Run `pnpm install` in it first.",
+            platform::Target::Source(_) => {
+                "That Signal-Desktop checkout has no Electron yet. Run `pnpm install` in it first."
+            }
         };
         platform::alert(TITLE, msg);
         return;
@@ -125,7 +132,8 @@ fn main() {
         plugin_roots.insert(0, r.join("plugins"));
     }
     let plugins = manifest::discover(&plugin_roots);
-    let names: Vec<_> = plugins.iter().map(|p| format!("{} ({} {})", p.manifest.id, p.manifest.name, p.manifest.version)).collect();
+    let names: Vec<_> =
+        plugins.iter().map(|p| format!("{} ({} {})", p.manifest.id, p.manifest.name, p.manifest.version)).collect();
     log::info!("plugins: {}", names.join(", "));
     let sdk = root.map(|r| r.join("sdk").join("python")).filter(|p| p.is_dir());
     let app = Arc::new(App::new(data_dir, sdk, plugins));

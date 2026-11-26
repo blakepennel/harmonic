@@ -1,6 +1,13 @@
 # Contributing to Harmonic
 
-Thanks for helping. Before you start:
+Thanks for helping.
+
+> [!IMPORTANT]
+> **Pull requests are paused.** The [Contributor Agreement](CLA.md) is waiting on a legal
+> review, and code can't be accepted without it. Issues, bug reports, plugin ideas, and
+> discussion are welcome now. This page describes how contributing will work.
+
+Before you start:
 
 1. **Sign the CLA.** Every contribution needs the [Harmonic Contributor Agreement](CLA.md).
    Put the agreement line in your first pull request. Without it, your pull request can't be
@@ -34,6 +41,10 @@ on review (SPEC §5).
 
 Keep the house style: small, readable code, with comments that explain *why*. Anything that
 depends on Signal's DOM or internals belongs in the runtime's adapters, nowhere else.
+
+Every change needs tests, and CI must pass: formatting (`cargo fmt`), Clippy and TypeScript with
+no warnings, and every test suite (see the README's Tests section). Fixes come with a test that
+fails without them.
 
 ## Reporting security issues
 

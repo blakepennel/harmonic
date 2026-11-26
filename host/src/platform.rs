@@ -54,10 +54,7 @@ pub fn signal_executable() -> Option<PathBuf> {
     let candidates = vec![PathBuf::from("/Applications/Signal.app/Contents/MacOS/Signal")];
     // Flatpak and Snap installs are not detected.
     #[cfg(all(unix, not(target_os = "macos")))]
-    let candidates = vec![
-        PathBuf::from("/opt/Signal/signal-desktop"),
-        PathBuf::from("/usr/bin/signal-desktop"),
-    ];
+    let candidates = vec![PathBuf::from("/opt/Signal/signal-desktop"), PathBuf::from("/usr/bin/signal-desktop")];
     candidates.into_iter().find(|p| p.exists())
 }
 
@@ -138,20 +135,12 @@ pub fn launch_signal(args: &[&str]) -> std::io::Result<()> {
 }
 
 pub fn ask(title: &str, text: &str) -> bool {
-    rfd::MessageDialog::new()
-        .set_title(title)
-        .set_description(text)
-        .set_buttons(rfd::MessageButtons::YesNo)
-        .show()
+    rfd::MessageDialog::new().set_title(title).set_description(text).set_buttons(rfd::MessageButtons::YesNo).show()
         == rfd::MessageDialogResult::Yes
 }
 
 pub fn alert(title: &str, text: &str) {
-    rfd::MessageDialog::new()
-        .set_title(title)
-        .set_description(text)
-        .set_level(rfd::MessageLevel::Error)
-        .show();
+    rfd::MessageDialog::new().set_title(title).set_description(text).set_level(rfd::MessageLevel::Error).show();
 }
 
 /// Keep plugin backends from flashing a console window on Windows.
