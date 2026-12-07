@@ -2,16 +2,11 @@
 
 Thanks for helping.
 
-> [!IMPORTANT]
-> **Pull requests are paused.** The [Contributor Agreement](CLA.md) is waiting on a legal
-> review, and code can't be accepted without it. Issues, bug reports, plugin ideas, and
-> discussion are welcome now. This page describes how contributing will work.
-
 Before you start:
 
-1. **Sign the CLA.** Every contribution needs the [Harmonic Contributor Agreement](CLA.md).
+1. **Sign the CLA.** Every pull request needs the [Harmonic Contributor Agreement](CLA.md).
    Put the agreement line in your first pull request. Without it, your pull request can't be
-   merged.
+   merged. Issues, bug reports, and discussion don't need it.
 2. **Read [SPEC.md](SPEC.md) §1.** The principles are not optional. If you're unsure whether
    something fits, open an issue before you write code.
 

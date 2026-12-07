@@ -1,14 +1,10 @@
 # Harmonic Contributor Agreement, v1.0
 
-> [!IMPORTANT]
-> **Not yet reviewed by a lawyer.** This agreement was written in good faith but has not had a
-> legal review, and its terms may change before it is used. Until that review is done, Harmonic
-> doesn't accept pull requests. Issues, bug reports, and discussion are welcome.
-
 This agreement is between **you** (the person or entity submitting a Contribution) and
 **Blake Pennel**, together with Blake Pennel's heirs, successors, and assigns (the
-**"Maintainer"**). It covers every Contribution you submit to the Harmonic project, now or in
-the future.
+**"Maintainer"**). It covers every Contribution you submit to the Harmonic project after you agree to it
+(see "How to agree" below). Opening an issue, reporting a bug, or joining a discussion doesn't
+make you a party to this agreement, and nothing you post that way is assigned under it.
 
 ## Why this exists
 
@@ -25,13 +21,12 @@ under the AGPL for as long as the Maintainer publishes it.
 
 ## 1. Definitions
 
-- **"Contribution"**: any work of authorship you submit to the Maintainer for inclusion in
-  Harmonic, in any form or medium. Examples are code, documentation, designs, translations,
-  plugins submitted to the official registry, and comments or suggestions incorporated into
-  the project. It does not include anything you clearly mark "Not a Contribution" when you
-  submit it.
-- **"Submit"**: any communication sent to the Maintainer or the project's repositories, issue
-  trackers, or mailing lists, including pull requests, patches, and comments.
+- **"Contribution"**: any work of authorship you Submit, after agreeing to this agreement, for
+  inclusion in Harmonic, in any form or medium. Examples are code, documentation, designs,
+  translations, and plugins submitted to the official registry. It does not include anything
+  you clearly mark "Not a Contribution" when you submit it.
+- **"Submit"**: to offer a work for inclusion in the Project through a pull request, a patch
+  sent to the Maintainer, or a plugin submitted to the official registry.
 - **"Project"**: Harmonic and any work the Maintainer derives from it.
 
 ## 2. Copyright assignment

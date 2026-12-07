@@ -165,6 +165,6 @@ until that fix ships.
 
 ## License
 
-AGPL-3.0 (see [LICENSE](LICENSE)). Contributions will need the [Contributor Agreement](CLA.md),
-which is waiting on a legal review; until then, issues are welcome but pull requests can't be
-accepted. See [CONTRIBUTING.md](CONTRIBUTING.md).
+AGPL-3.0 (see [LICENSE](LICENSE)). Pull requests are welcome and need the
+[Contributor Agreement](CLA.md); issues and bug reports don't. See
+[CONTRIBUTING.md](CONTRIBUTING.md).
